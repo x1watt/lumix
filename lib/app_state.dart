@@ -1,0 +1,102 @@
+/// Settings, the import ledger and the log, kept in the app's own folder.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'lumix/importer.dart';
+
+class Settings {
+  /// The camera's Wi-Fi name, as its screen shows it (for example
+  /// `TZ80-123ABC`). Empty: the phone is joined to it by hand.
+  String ssid;
+  String password;
+
+  /// Where the camera answers; empty means the camera's usual 192.168.54.1.
+  String address;
+  ImportFilter filter;
+
+  /// This phone's id as the camera knows it. Made once; the camera asks
+  /// its owner again if it changes.
+  String phoneId;
+
+  Settings({
+    this.ssid = '',
+    this.password = '',
+    this.address = '',
+    this.filter = const ImportFilter(),
+    required this.phoneId,
+  });
+
+  Map<String, Object> toJson() => {
+        'ssid': ssid,
+        'password': password,
+        'address': address,
+        'filter': filter.toJson(),
+        'phoneId': phoneId,
+      };
+
+  factory Settings.fromJson(Map<String, dynamic> j) => Settings(
+        ssid: j['ssid'] as String? ?? '',
+        password: j['password'] as String? ?? '',
+        address: j['address'] as String? ?? '',
+        filter: j['filter'] is Map ? ImportFilter.fromJson((j['filter'] as Map).cast()) : const ImportFilter(),
+        phoneId: j['phoneId'] as String? ?? newPhoneId(),
+      );
+
+  static String newPhoneId() {
+    final r = Random.secure();
+    String hex(int n) => List.generate(n, (_) => r.nextInt(16).toRadixString(16)).join();
+    return '${hex(8)}-${hex(4)}-4${hex(3)}-${hex(4)}-${hex(12)}';
+  }
+}
+
+/// Everything the screens share.
+class AppState {
+  final Directory dir;
+  Settings settings;
+  final ImportLedger ledger;
+
+  /// The last lines of what was said to the camera, for the Log page.
+  final ValueNotifier<List<String>> log = ValueNotifier(const []);
+
+  AppState._(this.dir, this.settings, this.ledger);
+
+  static Future<AppState> open() async {
+    final dir = await getApplicationSupportDirectory();
+    final f = File(p.join(dir.path, 'settings.json'));
+    Settings s;
+    try {
+      s = Settings.fromJson(jsonDecode(await f.readAsString()) as Map<String, dynamic>);
+    } catch (_) {
+      s = Settings(phoneId: Settings.newPhoneId());
+    }
+    final ledger = ImportLedger(File(p.join(dir.path, 'imported.json')));
+    await ledger.load();
+    await Directory(p.join(dir.path, 'incoming')).create(recursive: true);
+    final st = AppState._(dir, s, ledger);
+    await st.save();
+    return st;
+  }
+
+  Future<void> save() async {
+    final f = File(p.join(dir.path, 'settings.json'));
+    await f.writeAsString(jsonEncode(settings.toJson()));
+  }
+
+  void addLog(String line) {
+    final t = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final stamp = '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+    final next = [...log.value, '$stamp $line'];
+    log.value = next.length > 500 ? next.sublist(next.length - 500) : next;
+  }
+
+  /// Where a file is written while it downloads (made in [open]).
+  Directory get workDir => Directory(p.join(dir.path, 'incoming'));
+}
