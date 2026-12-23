@@ -9,11 +9,28 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../lumix/models.dart';
+import '../lumix/ssid.dart';
 
 class Device {
   static const _ch = MethodChannel('lumix/device');
 
   static bool get isAndroid => Platform.isAndroid;
+
+  /// Nearby Wi-Fi networks, Lumix hotspots first. Throws [WifiScanError]
+  /// when Android will not tell (permission refused, location off).
+  static Future<List<WifiNetwork>> scanWifi() async {
+    if (!isAndroid) return const [];
+    try {
+      final raw = await _ch.invokeListMethod<Map>('scanWifi') ?? const [];
+      return WifiNetwork.sorted(raw.map((m) => WifiNetwork(
+            m['ssid'] as String,
+            (m['level'] as num).toInt(),
+            m['secure'] == true,
+          )));
+    } on PlatformException catch (e) {
+      throw WifiScanError(e.code);
+    }
+  }
 
   /// Joins the camera's hotspot and sends this app's traffic over it,
   /// although it has no internet. Android asks the person once with its
@@ -64,4 +81,16 @@ class Device {
     await downloaded.copy(target.path);
     return target.path;
   }
+}
+
+/// Why the scan gave nothing: `denied` or `location_off`.
+class WifiScanError implements Exception {
+  final String code;
+  WifiScanError(this.code);
+
+  String get message => switch (code) {
+        'denied' => 'Android shows nearby Wi-Fi networks only to apps with the location permission. Allow Location (precise) for Lumix in the phone settings. The app does not use your location.',
+        'location_off' => 'Android lists Wi-Fi networks only while Location is switched on. Switch it on and tap Refresh.',
+        _ => 'The Wi-Fi list is not available ($code).',
+      };
 }

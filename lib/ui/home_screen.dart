@@ -8,6 +8,7 @@ import '../lumix/importer.dart';
 import '../platform/device.dart';
 import 'log_screen.dart';
 import 'settings_screen.dart';
+import 'wifi_picker.dart';
 
 /// One screen: which camera, one button to import what is new, and how it
 /// is going.
@@ -36,7 +37,25 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  /// The Wi-Fi list; true when a camera network was chosen.
+  Future<bool> _pickCamera() async {
+    final picked = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => WifiPicker(st)));
+    if (mounted) setState(() {});
+    return picked == true;
+  }
+
+  /// The camera card: choose a camera, then import straight away.
+  Future<void> _chooseAndImport() async {
+    if (await _pickCamera() && mounted) await _import();
+  }
+
   Future<void> _import() async {
+    final s0 = st.settings;
+    // No camera chosen yet (and no test address): the Wi-Fi list first.
+    if (Device.isAndroid && s0.ssid.isEmpty && s0.address.trim().isEmpty) {
+      if (!await _pickCamera() || !mounted) return;
+    }
     setState(() {
       _progress = const ImportProgress('connecting');
       _wifiNote = null;
@@ -53,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _progress = ImportProgress('failed',
               message: s.ssid.isNotEmpty
                   ? 'Could not join "${s.ssid}". Turn on Wi-Fi in the camera (Wi-Fi > New Connection > Remote Shooting & View) and try again.'
-                  : 'This phone is not on a Wi-Fi network. Join the camera\'s Wi-Fi, or enter its name in Settings.');
+                  : 'This phone is not on a Wi-Fi network. Tap Camera to choose the camera\'s Wi-Fi.');
         });
         return;
       }
@@ -94,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ? 'Test camera at ${s.address}'
         : s.ssid.isNotEmpty
             ? 'Wi-Fi ${s.ssid}'
-            : 'Join the camera\'s Wi-Fi first, or set its name in Settings.';
+            : 'Tap to choose the camera\'s Wi-Fi';
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lumix'),
@@ -115,8 +134,8 @@ class _HomeScreenState extends State<HomeScreen> {
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Camera'),
               subtitle: Text(cameraLine),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _busy ? null : _openSettings,
+              trailing: const Icon(Icons.wifi_find),
+              onTap: _busy ? null : _chooseAndImport,
             ),
           ),
           const SizedBox(height: 16),
@@ -216,8 +235,8 @@ class _HowTo extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               '1. Press the Wi-Fi button, or open Wi-Fi in the menu, and choose New Connection > Remote Shooting & View.\n'
-              '2. The camera shows its Wi-Fi name (and a password on newer models). Enter them in Settings once.\n'
-              '3. Tap Import new photos. The first time, accept the connection on the camera.',
+              '2. Tap Camera above and choose its Wi-Fi from the list (enter the password if the camera shows one).\n'
+              '3. The first time, accept the connection on the camera.',
               style: style,
             ),
           ],
