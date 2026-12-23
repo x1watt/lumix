@@ -11,6 +11,5 @@ Code here that another app could take as it is.
 | `TestCamera` | lib/lumix/test_camera.dart | a stand-in HTTP/UPnP device on one port, for tests and for trying the app with no camera |
 | `joinCamera` / `useCurrentWifi` | MainActivity.kt + lib/platform/device.dart | join a Wi-Fi with no internet by name and bind the process to it (any device with its own hotspot: cameras, drones, boards) |
 | `keep` | MainActivity.kt | copy a file into the gallery through MediaStore, off the main thread, with no storage permission |
-
-| `lib/lumix/ssid.dart` | Lumix hotspot name rule and `WifiNetwork` (bars, Lumix first) |
-| `MainActivity.scanWifi` | Wi-Fi scan with permission request, throttle fallback and a 10 s cap; needs ACCESS_FINE_LOCATION on every Android version and Location on |
+| `looksLikeLumix`, `WifiNetwork` | lib/lumix/ssid.dart | Lumix hotspot name rule; nearby networks with bars, a Lumix first |
+| `scanWifi` | MainActivity.kt | Wi-Fi scan with the permission request, throttle fallback and a 10 s cap; needs ACCESS_FINE_LOCATION on every Android version and Location on |
