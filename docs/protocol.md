@@ -16,6 +16,9 @@ mobile data. The app asks Android for that Wi-Fi by name
 (`WifiNetworkSpecifier`, Android 10+) and binds its process to it
 (`bindProcessToNetwork`), see `MainActivity.kt`.
 
+The other ways to reach the camera (Wi-Fi Direct, a shared access point),
+where its address has to be found, are in [wifi-direct.md](wifi-direct.md).
+
 Ports:
 
 | port | what |

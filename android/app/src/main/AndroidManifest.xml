@@ -10,6 +10,10 @@
          "nearby devices" permission does not cover scans). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- Wi-Fi Direct with the camera, from Android 13. -->
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation"/>
+    <uses-feature android:name="android.hardware.wifi.direct" android:required="false"/>
     <application
         android:label="Lumix"
         android:usesCleartextTraffic="true"

@@ -1,10 +1,13 @@
 # Lumix
 
-Copy the photos from a Panasonic Lumix camera to an Android phone over the
-camera's own Wi-Fi. No cable, no Panasonic account, no internet.
+Copy the photos from a Panasonic Lumix camera to an Android phone over
+Wi-Fi. No cable, no Panasonic account, no internet.
 
-- One button: **Import new photos**. The app joins the camera's Wi-Fi,
-  reads the card and copies only what it has not copied before.
+- **Wi-Fi Direct**: the camera connects to the phone, and the phone keeps
+  its own Wi-Fi. The camera's own Wi-Fi network and a shared access point
+  work too (Settings > Connection).
+- One button: **Import new photos**. The app reads the card and copies
+  only what it has not copied before.
 - Photos land in the gallery under **Pictures/Lumix** (videos under
   Movies/Lumix), with the date they were taken.
 - JPEG, RAW (RW2) and, if you want, videos.
@@ -17,16 +20,23 @@ camera's own Wi-Fi. No cable, no Panasonic account, no internet.
 
 ## Using it
 
-1. On the camera: Wi-Fi > New Connection > **Remote Shooting & View**. It
-   shows its Wi-Fi name (and on newer models a password).
-2. In the app: Settings, enter that name and password once.
-3. Tap **Import new photos**. Android asks once whether the app may join
-   the camera's Wi-Fi. The first time, the camera asks too: accept it.
+1. In the app, tap **Camera**. It shows what to choose on the camera.
+2. On the camera: Wi-Fi > Wi-Fi Function > New Connection > **Remote
+   Shooting & View**, press DISP., then **Direct > Wi-Fi Direct** and pick
+   the phone in the list. Accept the invitation Android shows.
+   If the phone is not in the list: **Via Network > From List**, pick
+   `DIRECT-LX-Lumix` and enter the password the app shows.
+3. Tap **Import new photos** or **Browse and choose photos**. The first
+   time, the camera asks whether to accept the phone.
+
+[docs/wifi-direct.md](docs/wifi-direct.md) compares the ways to connect
+and says what is proven so far.
 
 ## How it works
 
-The camera is a Wi-Fi hotspot at 192.168.54.1 with plain HTTP commands
-(`cam.cgi`) and a UPnP media server. [docs/protocol.md](docs/protocol.md)
+The camera answers plain HTTP commands (`cam.cgi`) and runs a UPnP media
+server, at 192.168.54.1 on its own network and at a found address over
+Wi-Fi Direct. [docs/protocol.md](docs/protocol.md)
 has the details.
 
 ## Trying it without a camera

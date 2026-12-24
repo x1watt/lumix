@@ -24,6 +24,7 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -38,13 +39,18 @@ class MainActivity : FlutterActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var callback: ConnectivityManager.NetworkCallback? = null
+    private lateinit var direct: Direct
 
     private val cm get() = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        direct = Direct(this)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "lumix/direct")
+            .setStreamHandler(direct)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lumix/device")
             .setMethodCallHandler { call, result ->
+                if (direct.handle(call, result)) return@setMethodCallHandler
                 when (call.method) {
                     "scanWifi" -> scanWifi(result)
                     "joinCamera" -> joinCamera(call, result)
@@ -60,6 +66,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        if (::direct.isInitialized) direct.stop()
         leaveCamera()
         super.onDestroy()
     }
@@ -91,6 +98,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, perms, grants)
+        if (code == direct.permissionCode) return direct.onPermissions()
         if (code != scanPermissionCode) return
         // Only "approximate" granted is not enough for scan results.
         if (checkSelfPermission(scanPermission) == PackageManager.PERMISSION_GRANTED) startScan()

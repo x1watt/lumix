@@ -17,3 +17,7 @@ Code here that another app could take as it is.
 | `CameraImage` | lib/ui/photo_viewer.dart | widget showing bytes from a loader, keeping the old picture while the next loads |
 | `CameraLink` | lib/camera_link.dart | join the camera Wi-Fi, hand out a camera and an importer, give the Wi-Fi back |
 | `pickFolder` / `keepInFolder` / `folderLabel` | MainActivity.kt + lib/platform/device.dart | Android folder chooser with a lasting write permission (memory cards too), writing a file there, and a readable name for the folder |
+| `CameraFinder` | lib/lumix/finder.dart | find a device with no known address on a small link: known addresses, an SSDP search sent out of one chosen interface, then every address of the /24 (any UPnP device on Wi-Fi Direct or a shared network; only the `cam.cgi` check is Lumix) |
+| `Direct` (Kotlin) + `Direct`/`DirectState` (Dart) | Direct.kt + lib/platform/direct.dart | Wi-Fi Direct for Android: own group with a fixed name and password on 2.4 GHz, staying visible, peer list, asking a peer, group state with member addresses, as one `ValueNotifier` |
+| `TestCamera.answerSearch` | lib/lumix/test_camera.dart | SSDP responder for a stand-in device, multicast or one plain port for tests |
+| `DirectScreen` | lib/ui/direct_screen.dart | connect screen: steps for the other device, live status, nearby devices, returns once the device answers |

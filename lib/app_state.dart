@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'lumix/camera.dart';
 import 'lumix/importer.dart';
 
 class Settings {
@@ -30,6 +31,16 @@ class Settings {
   String folderUri;
   String folderLabel;
 
+  /// How the camera is reached: `direct` (Wi-Fi Direct), `hotspot` (the
+  /// camera's own Wi-Fi) or `network` (both on the same Wi-Fi network).
+  String mode;
+
+  /// The Wi-Fi Direct group this phone opens for the camera. The name must
+  /// start with DIRECT- and two letters; the password is made once, so the
+  /// camera can remember the network.
+  String groupName;
+  String groupPassword;
+
   /// Where photos go, in words.
   String get destination => folderUri.isEmpty ? 'Pictures/Lumix' : folderLabel;
 
@@ -41,7 +52,10 @@ class Settings {
     required this.phoneId,
     this.folderUri = '',
     this.folderLabel = '',
-  });
+    this.mode = 'direct',
+    this.groupName = 'DIRECT-LX-Lumix',
+    String? groupPassword,
+  }) : groupPassword = groupPassword ?? newGroupPassword();
 
   Map<String, Object> toJson() => {
         'ssid': ssid,
@@ -51,6 +65,9 @@ class Settings {
         'phoneId': phoneId,
         'folderUri': folderUri,
         'folderLabel': folderLabel,
+        'mode': mode,
+        'groupName': groupName,
+        'groupPassword': groupPassword,
       };
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
@@ -61,7 +78,16 @@ class Settings {
         phoneId: j['phoneId'] as String? ?? newPhoneId(),
         folderUri: j['folderUri'] as String? ?? '',
         folderLabel: j['folderLabel'] as String? ?? '',
+        mode: j['mode'] as String? ?? 'direct',
+        groupName: j['groupName'] as String? ?? 'DIRECT-LX-Lumix',
+        groupPassword: j['groupPassword'] as String?,
       );
+
+  /// Eight digits: short enough to type on a camera.
+  static String newGroupPassword() {
+    final r = Random.secure();
+    return List.generate(8, (_) => r.nextInt(10)).join();
+  }
 
   static String newPhoneId() {
     final r = Random.secure();
@@ -75,6 +101,10 @@ class AppState {
   final Directory dir;
   Settings settings;
   final ImportLedger ledger;
+
+  /// The camera as last found on a link without a fixed address (Wi-Fi
+  /// Direct, a shared network). Not kept across restarts.
+  LumixAddress? found;
 
   /// The last lines of what was said to the camera, for the Log page.
   final ValueNotifier<List<String>> log = ValueNotifier(const []);

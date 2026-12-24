@@ -58,7 +58,64 @@ class TestCamera {
     _server!.listen(_handle);
   }
 
-  Future<void> stop() async => _server?.close(force: true);
+  Future<void> stop() async {
+    _search?.close();
+    await _server?.close(force: true);
+  }
+
+  RawDatagramSocket? _search;
+
+  /// The port the search is answered on (after [answerSearch]).
+  int get searchPort => _search!.port;
+
+  /// Answers SSDP searches the way a camera's media server does, pointing
+  /// at this server. With [port] 1900 it joins the usual multicast group on
+  /// every interface; a test uses port 0 and asks it directly.
+  Future<void> answerSearch({int port = 1900}) async {
+    final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, port, reuseAddress: true, reusePort: port != 0);
+    _search = s;
+    if (port != 0) {
+      final group = InternetAddress('239.255.255.250');
+      for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: true)) {
+        try {
+          s.joinMulticast(group, i);
+        } catch (_) {}
+      }
+    }
+    s.listen((event) async {
+      if (event != RawSocketEvent.read) return;
+      final d = s.receive();
+      if (d == null) return;
+      final text = utf8.decode(d.data, allowMalformed: true);
+      if (!text.startsWith('M-SEARCH')) return;
+      requests.add('M-SEARCH from ${d.address.address}');
+      final me = await _addressFacing(d.address);
+      s.send(
+          utf8.encode('HTTP/1.1 200 OK\r\n'
+              'CACHE-CONTROL: max-age=1800\r\n'
+              'EXT:\r\n'
+              'LOCATION: http://$me:${this.port}/Server0/ddd\r\n'
+              'SERVER: Panasonic-UPnP-MW, UPnP/1.0, test\r\n'
+              'ST: urn:schemas-upnp-org:device:MediaServer:1\r\n'
+              'USN: uuid:4D454930-0000-1000-8001-TESTLUMIX0001::urn:schemas-upnp-org:device:MediaServer:1\r\n\r\n'),
+          d.address,
+          d.port);
+    });
+  }
+
+  /// This machine's address on the network [peer] is on.
+  static Future<String> _addressFacing(InternetAddress peer) async {
+    if (peer.isLoopback) return peer.address;
+    final net = peer.address.substring(0, peer.address.lastIndexOf('.') + 1);
+    String? first;
+    for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
+      for (final a in i.addresses) {
+        first ??= a.address;
+        if (a.address.startsWith(net)) return a.address;
+      }
+    }
+    return first ?? '127.0.0.1';
+  }
 
   Future<void> _handle(HttpRequest req) async {
     final path = req.uri.path;

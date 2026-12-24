@@ -97,6 +97,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _setMode(String mode) async {
+    setState(() => widget.state.settings.mode = mode);
+    widget.state.found = null;
+    await widget.state.save();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -105,29 +111,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Camera Wi-Fi', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _ssid,
-            decoration: const InputDecoration(
-              labelText: 'Wi-Fi name',
-              hintText: 'As the camera shows it, for example TZ80-123ABC',
-              border: OutlineInputBorder(),
+          Text('Connection', style: theme.textTheme.titleSmall),
+          RadioGroup<String>(
+            groupValue: s.mode,
+            onChanged: (m) => _setMode(m!),
+            child: const Column(
+              children: [
+                RadioListTile<String>(
+                  contentPadding: EdgeInsets.zero,
+                  value: 'direct',
+                  title: Text('Wi-Fi Direct'),
+                  subtitle: Text('The camera connects to this phone. The phone keeps its Wi-Fi.'),
+                ),
+                RadioListTile<String>(
+                  contentPadding: EdgeInsets.zero,
+                  value: 'hotspot',
+                  title: Text('Camera Wi-Fi'),
+                  subtitle: Text('The phone joins the network the camera opens.'),
+                ),
+                RadioListTile<String>(
+                  contentPadding: EdgeInsets.zero,
+                  value: 'network',
+                  title: Text('Same Wi-Fi network'),
+                  subtitle: Text('Camera and phone are both on one access point (Via Network).'),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _password,
-            obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'Password',
-              hintText: 'Leave empty if the camera shows none',
-              border: OutlineInputBorder(),
+          if (s.mode == 'hotspot') ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _ssid,
+              decoration: const InputDecoration(
+                labelText: 'Wi-Fi name',
+                hintText: 'As the camera shows it, for example TZ80-123ABC',
+                border: OutlineInputBorder(),
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text('Leave the name empty if you join the camera in the phone\'s Wi-Fi settings yourself.',
-              style: theme.textTheme.bodySmall),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Password',
+                hintText: 'Leave empty if the camera shows none',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text('Leave the name empty if you join the camera in the phone\'s Wi-Fi settings yourself.',
+                style: theme.textTheme.bodySmall),
+          ],
           const SizedBox(height: 24),
           Text('What to import', style: theme.textTheme.titleSmall),
           CheckboxListTile(

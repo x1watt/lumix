@@ -6,7 +6,9 @@ import '../app_state.dart';
 import '../camera_link.dart';
 import '../lumix/importer.dart';
 import '../platform/device.dart';
+import '../platform/direct.dart';
 import 'browse_screen.dart';
+import 'direct_screen.dart';
 import 'log_screen.dart';
 import 'settings_screen.dart';
 import 'wifi_picker.dart';
@@ -32,30 +34,59 @@ class _HomeScreenState extends State<HomeScreen> {
   bool get _busy => _importer != null;
 
   @override
+  void initState() {
+    super.initState();
+    Direct.state.addListener(_linkChanged);
+  }
+
+  void _linkChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    Direct.state.removeListener(_linkChanged);
     _sub?.cancel();
     _importer?.cancel();
     super.dispose();
   }
 
-  /// The Wi-Fi list; true when a camera network was chosen.
+  bool get _direct => st.settings.mode == 'direct' && st.settings.address.trim().isEmpty;
+  bool get _hotspot => st.settings.mode == 'hotspot' && st.settings.address.trim().isEmpty;
+
+  /// Wi-Fi Direct is up and the camera was found on it.
+  bool get _linked => Direct.state.value.formed && st.found != null;
+
+  /// The connect screen for the way Settings names; true when the camera
+  /// is chosen (its Wi-Fi) or connected (Wi-Fi Direct).
   Future<bool> _pickCamera() async {
-    final picked = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute(builder: (_) => WifiPicker(st)));
+    final picked = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => _direct ? DirectScreen(st) : WifiPicker(st)));
     if (mounted) setState(() {});
     return picked == true;
   }
 
-  /// The camera card: choose a camera, then import straight away.
-  Future<void> _chooseAndImport() async {
-    if (await _pickCamera() && mounted) await _import();
+  /// The camera card: connect; with the camera's own Wi-Fi, import straight away.
+  Future<void> _cameraTapped() async {
+    if (!Device.isAndroid || !(_direct || _hotspot)) return;
+    final hotspot = _hotspot;
+    if (await _pickCamera() && mounted && hotspot) await _import();
   }
 
-  /// No camera chosen yet (and no test address): the Wi-Fi list first.
+  /// Nothing to import from yet: the connect screen first.
   Future<bool> _haveCamera() async {
     final s = st.settings;
-    if (!Device.isAndroid || s.ssid.isNotEmpty || s.address.trim().isNotEmpty) return true;
-    return await _pickCamera() && mounted;
+    if (!Device.isAndroid || s.address.trim().isNotEmpty) return true;
+    if (_direct) return _linked || (await _pickCamera() && mounted);
+    if (_hotspot) return s.ssid.isNotEmpty || (await _pickCamera() && mounted);
+    return true;
+  }
+
+  Future<void> _disconnect() async {
+    await Direct.stop();
+    st.found = null;
+    st.addLog('Wi-Fi Direct closed');
+    if (mounted) setState(() {});
   }
 
   Future<void> _import() async {
@@ -105,9 +136,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final theme = Theme.of(context);
     final cameraLine = s.address.trim().isNotEmpty
         ? 'Test camera at ${s.address}'
-        : s.ssid.isNotEmpty
-            ? 'Wi-Fi ${s.ssid}'
-            : 'Tap to choose the camera\'s Wi-Fi';
+        : _direct
+            ? (_linked ? 'Connected over Wi-Fi Direct (${st.found})' : 'Tap to connect over Wi-Fi Direct')
+            : _hotspot
+                ? (s.ssid.isNotEmpty ? 'Wi-Fi ${s.ssid}' : 'Tap to choose the camera\'s Wi-Fi')
+                : 'On the same Wi-Fi network as this phone';
     return Scaffold(
       appBar: AppBar(
         title: const Text('Lumix'),
@@ -128,8 +161,10 @@ class _HomeScreenState extends State<HomeScreen> {
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Camera'),
               subtitle: Text(cameraLine),
-              trailing: const Icon(Icons.wifi_find),
-              onTap: _busy ? null : _chooseAndImport,
+              trailing: _direct && _linked
+                  ? IconButton(tooltip: 'Disconnect', icon: const Icon(Icons.link_off), onPressed: _busy ? null : _disconnect)
+                  : const Icon(Icons.wifi_find),
+              onTap: _busy ? null : _cameraTapped,
             ),
           ),
           const SizedBox(height: 16),
@@ -155,7 +190,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 16),
           if (_progress != null) _ProgressCard(_progress!, _wifiNote),
           const SizedBox(height: 16),
-          const _HowTo(),
+          _HowTo(st.settings.mode),
         ],
       ),
     );
@@ -221,7 +256,8 @@ class _ProgressCard extends StatelessWidget {
 }
 
 class _HowTo extends StatelessWidget {
-  const _HowTo();
+  final String mode;
+  const _HowTo(this.mode);
 
   @override
   Widget build(BuildContext context) {
@@ -235,9 +271,19 @@ class _HowTo extends StatelessWidget {
             Text('On the camera', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
             Text(
-              '1. Press the Wi-Fi button, or open Wi-Fi in the menu, and choose New Connection > Remote Shooting & View.\n'
-              '2. Tap Camera above and choose its Wi-Fi from the list (enter the password if the camera shows one).\n'
-              '3. The first time, accept the connection on the camera.',
+              switch (mode) {
+                'hotspot' =>
+                  '1. Press the Wi-Fi button, or open Wi-Fi in the menu, and choose New Connection > Remote Shooting & View.\n'
+                      '2. Tap Camera above and choose its Wi-Fi from the list (enter the password if the camera shows one).\n'
+                      '3. The first time, accept the connection on the camera.',
+                'network' =>
+                  '1. Open Wi-Fi in the menu and choose New Connection > Remote Shooting & View.\n'
+                      '2. Press DISP., choose Via Network and join the Wi-Fi network this phone is on.\n'
+                      '3. The first time, accept the connection on the camera.',
+                _ => '1. Tap Camera above. The phone shows what to choose on the camera.\n'
+                    '2. On the camera, connect with Wi-Fi Direct and pick this phone.\n'
+                    '3. Back here, import new photos or browse the card.',
+              },
               style: style,
             ),
           ],

@@ -15,6 +15,12 @@ Future<void> main(List<String> args) async {
   final cam = await TestCamera.fromFolder(args[0]);
   final port = args.length > 1 ? int.parse(args[1]) : 8954;
   await cam.start(host: '0.0.0.0', port: port);
+  // Found without an address too, like a camera on Wi-Fi Direct.
+  try {
+    await cam.answerSearch();
+  } catch (e) {
+    stderr.writeln('not answering searches: $e');
+  }
   stdout.writeln('Test Lumix on port ${cam.port} with ${cam.files.length} files');
   ProcessSignal.sigint.watch().listen((_) async {
     await cam.stop();
