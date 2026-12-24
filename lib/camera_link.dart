@@ -25,7 +25,11 @@ class CameraLink {
     final test = s.address.trim().isNotEmpty;
     var note = '';
     if (!test) {
+      st.addLog(s.ssid.isNotEmpty
+          ? 'joining Wi-Fi "${s.ssid}" (${s.password.isEmpty ? 'open' : 'with password'})'
+          : 'using the Wi-Fi the phone is on');
       final ok = s.ssid.isNotEmpty ? await Device.joinCamera(s.ssid, s.password) : await Device.useCurrentWifi();
+      st.addLog(ok ? 'Wi-Fi joined' : 'Wi-Fi not joined');
       if (!ok) {
         throw LumixException(s.ssid.isNotEmpty
             ? 'Could not join "${s.ssid}". Turn on Wi-Fi in the camera (Wi-Fi > New Connection > Remote Shooting & View) and try again.'
@@ -44,7 +48,8 @@ class CameraLink {
       ledger: st.ledger,
       save: (file, item) => Device.keep(file, item, folder: st.settings.folderUri),
       workDir: st.workDir,
-      phoneId: s.phoneId,
+      // Image App's ids are upper case; some models are particular.
+      phoneId: s.phoneId.toUpperCase(),
       phoneName: 'Lumix for Android',
       filter: s.filter,
     );

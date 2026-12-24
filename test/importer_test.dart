@@ -174,4 +174,47 @@ void main() {
     expect(cam.requests.where((r) => r.startsWith('GET /DT')).length, 5);
     loader.close();
   });
+
+  test('requests are spelled for an embedded server: capitals, a length, no chunks', () async {
+    final server = await ServerSocket.bind('127.0.0.1', 0);
+    final seen = StringBuffer();
+    server.listen((sock) {
+      sock.listen((data) {
+        final text = String.fromCharCodes(data);
+        seen.write(text);
+        if (text.startsWith('GET ')) {
+          sock.write('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n');
+        } else if (seen.toString().contains('</s:Envelope>')) {
+          sock.write('HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+          sock.close();
+        }
+      });
+    });
+    final camera = LumixCamera(LumixAddress('127.0.0.1', commandPort: server.port, mediaPort: server.port));
+    await expectLater(
+        LumixMediaServer(camera).browse('0', 0, 15), throwsA(isA<LumixException>()));
+    final text = seen.toString();
+    expect(text, contains('POST /Server0/CDS_control HTTP/1.1\r\n'));
+    expect(text, contains('\r\nSOAPACTION: "urn:schemas-upnp-org:service:ContentDirectory:1#Browse"\r\n'));
+    expect(text, contains('\r\nContent-Type: text/xml; charset="utf-8"\r\n'));
+    expect(text, contains(RegExp(r'\r\nContent-Length: \d+\r\n')));
+    expect(text, contains('\r\nHost: 127.0.0.1:${server.port}\r\n'));
+    expect(text.toLowerCase(), isNot(contains('transfer-encoding')));
+    expect(text.toLowerCase(), isNot(contains('accept-encoding')));
+    camera.close();
+    await server.close();
+  });
+
+  test('a plain-text answer to the connection request counts as yes', () async {
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    server.listen((req) {
+      req.response.write(req.uri.queryParameters['mode'] == 'accctrl' ? 'ok,TZ81-1A2B3C,remote' : 'err_reject');
+      req.response.close();
+    });
+    final camera = LumixCamera(LumixAddress('127.0.0.1', commandPort: server.port, mediaPort: server.port));
+    await camera.register('ID', 'phone');
+    await expectLater(camera.playMode(), throwsA(isA<LumixException>()));
+    camera.close();
+    await server.close(force: true);
+  });
 }

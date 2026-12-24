@@ -65,7 +65,7 @@ class CameraImageLoader {
   }
 
   Future<Uint8List> _fetch(Uri url) async {
-    final req = await camera.http.getUrl(url).timeout(camera.timeout);
+    final req = await camera.get(url);
     final res = await req.close().timeout(camera.timeout);
     if (res.statusCode != 200) {
       await res.drain<void>();

@@ -60,7 +60,37 @@ class LumixCamera {
   final Duration timeout;
 
   LumixCamera(this.address, {HttpClient? http, this.log, this.timeout = const Duration(seconds: 8)})
-      : _http = http ?? (HttpClient()..connectionTimeout = const Duration(seconds: 5));
+      : _http = http ?? (HttpClient()..connectionTimeout = const Duration(seconds: 5)) {
+    // The headers are written by [get] and [post], spelled as a camera expects.
+    _http.userAgent = null;
+  }
+
+  /// A GET the way a small embedded server expects it: header names in
+  /// their usual capitals (Dart writes them in lower case otherwise), no
+  /// offer of compression.
+  Future<HttpClientRequest> get(Uri uri) async {
+    final req = await _http.getUrl(uri).timeout(timeout);
+    _plain(req, uri);
+    return req;
+  }
+
+  /// A POST with a stated length. Without it Dart sends the body in
+  /// chunks, which cameras do not read.
+  Future<HttpClientRequest> post(Uri uri, List<int> body, Map<String, String> headers) async {
+    final req = await _http.postUrl(uri).timeout(timeout);
+    _plain(req, uri);
+    headers.forEach((k, v) => req.headers.set(k, v, preserveHeaderCase: true));
+    req.headers.set('Content-Length', '${body.length}', preserveHeaderCase: true);
+    req.add(body);
+    return req;
+  }
+
+  static void _plain(HttpClientRequest req, Uri uri) {
+    req.headers.removeAll(HttpHeaders.acceptEncodingHeader);
+    req.headers.set('Host', uri.port == 80 ? uri.host : '${uri.host}:${uri.port}', preserveHeaderCase: true);
+    req.headers.set('User-Agent', 'Lumix/1.0', preserveHeaderCase: true);
+    req.headers.set('Accept', '*/*', preserveHeaderCase: true);
+  }
 
   void close() => _http.close(force: true);
 
@@ -107,13 +137,16 @@ class LumixCamera {
     try {
       return XmlDocument.parse(body);
     } on XmlException {
+      // Some models answer a few commands as plain text: `ok,TZ81-1A2B3C,remote`.
+      final word = RegExp(r'^\s*([a-z_]+)\s*(,|$)').firstMatch(body)?.group(1);
+      if (word != null) return XmlDocument.parse('<camrply><result>$word</result></camrply>');
       throw LumixException('The camera answered something that is not XML.');
     }
   }
 
   /// A plain GET with the timeout, as text.
   Future<String> getText(Uri uri) async {
-    final req = await _http.getUrl(uri).timeout(timeout);
+    final req = await get(uri);
     final res = await req.close().timeout(timeout);
     final body = await res.transform(utf8.decoder).join().timeout(timeout);
     if (res.statusCode != 200) {

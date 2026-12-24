@@ -195,7 +195,7 @@ class LumixImporter {
   /// checked against what the server announced when it announced one.
   Stream<int> _download(LumixItem item, File part) async* {
     camera.log?.call('> GET ${item.original.path}');
-    final req = await camera.http.getUrl(item.original).timeout(camera.timeout);
+    final req = await camera.get(item.original);
     final res = await req.close().timeout(camera.timeout);
     if (res.statusCode != 200) {
       await res.drain<void>();

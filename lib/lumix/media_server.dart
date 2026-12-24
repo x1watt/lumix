@@ -52,15 +52,27 @@ class LumixMediaServer {
   /// the camera is still answering.
   Future<List<LumixItem>> listAll({void Function(List<LumixItem> page)? onPage}) async {
     final out = <LumixItem>[];
-    await _walk('0', out, 0, onPage);
-    return out;
+    // Just switched to playback, the media server takes a moment to answer:
+    // the first page is asked a few times before giving up.
+    for (var attempt = 1;; attempt++) {
+      try {
+        final first = await browse('0', 0, pageSize);
+        await _walk('0', out, 0, onPage, first);
+        return out;
+      } catch (e) {
+        if (out.isNotEmpty || attempt >= 5) rethrow;
+        _log?.call('media server not ready ($e), asking again');
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
   }
 
   Future<void> _walk(
-      String objectId, List<LumixItem> out, int depth, void Function(List<LumixItem>)? onPage) async {
+      String objectId, List<LumixItem> out, int depth, void Function(List<LumixItem>)? onPage,
+      [BrowsePage? first]) async {
     var start = 0;
     while (true) {
-      final page = await browse(objectId, start, pageSize);
+      final page = start == 0 && first != null ? first : await browse(objectId, start, pageSize);
       out.addAll(page.items);
       if (page.items.isNotEmpty) onPage?.call(page.items);
       if (depth < 3) {
@@ -91,10 +103,10 @@ class LumixMediaServer {
         '<pana:X_FromCP>LumixLink2.0</pana:X_FromCP>'
         '</u:Browse></s:Body></s:Envelope>';
     _log?.call('> Browse $objectId from $start');
-    final req = await camera.http.postUrl(url).timeout(camera.timeout);
-    req.headers.set('Content-Type', 'text/xml; charset="utf-8"');
-    req.headers.set('SOAPACTION', '"urn:schemas-upnp-org:service:ContentDirectory:1#Browse"');
-    req.add(utf8.encode(body));
+    final req = await camera.post(url, utf8.encode(body), const {
+      'Content-Type': 'text/xml; charset="utf-8"',
+      'SOAPACTION': '"urn:schemas-upnp-org:service:ContentDirectory:1#Browse"',
+    });
     final res = await req.close().timeout(camera.timeout);
     final text = await res.transform(utf8.decoder).join().timeout(camera.timeout);
     if (res.statusCode != 200) {
