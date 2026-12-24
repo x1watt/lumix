@@ -13,3 +13,7 @@ Code here that another app could take as it is.
 | `keep` | MainActivity.kt | copy a file into the gallery through MediaStore, off the main thread, with no storage permission |
 | `looksLikeLumix`, `WifiNetwork` | lib/lumix/ssid.dart | Lumix hotspot name rule; nearby networks with bars, a Lumix first |
 | `scanWifi` | MainActivity.kt | Wi-Fi scan with the permission request, throttle fallback and a 10 s cap; needs ACCESS_FINE_LOCATION on every Android version and Location on |
+| `CameraImageLoader` | lib/lumix/image_loader.dart | fetch images from a small device a few at a time, newest request first, with a bounded memory cache |
+| `CameraImage` | lib/ui/photo_viewer.dart | widget showing bytes from a loader, keeping the old picture while the next loads |
+| `CameraLink` | lib/camera_link.dart | join the camera Wi-Fi, hand out a camera and an importer, give the Wi-Fi back |
+| `pickFolder` / `keepInFolder` / `folderLabel` | MainActivity.kt + lib/platform/device.dart | Android folder chooser with a lasting write permission (memory cards too), writing a file there, and a readable name for the folder |

@@ -80,14 +80,14 @@ class TestCamera {
           res.headers.contentType = ContentType('text', 'xml', charset: 'utf-8');
           res.write(_browse(body, req.requestedUri));
         }
-      } else if (path.startsWith('/DO') || path.startsWith('/DT')) {
+      } else if (path.startsWith('/DO') || path.startsWith('/DT') || path.startsWith('/DL')) {
         final f = _file(path.substring(3));
         if (f == null) {
           res.statusCode = 404;
         } else {
           res.headers.contentType = ContentType.binary;
           res.headers.contentLength = f.bytes.length;
-          res.add(f.bytes); // the thumbnail is the same bytes; tests only
+          res.add(f.bytes); // thumbnail and screen copy are the same bytes; tests only
         }
       } else {
         res.statusCode = 404;
@@ -151,6 +151,7 @@ class TestCamera {
           '<dc:title>${f.name}</dc:title><upnp:class>$cls</upnp:class>'
           '<dc:date>${f.taken.toIso8601String().split('.').first}</dc:date>'
           '<res protocolInfo="http-get:*:$mime:DLNA.ORG_PN=JPEG_LRG" size="${f.bytes.length}">$base/DO${f.stem}.${f.ext}</res>'
+          '<res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_MED">$base/DL${f.stem}.${f.ext}</res>'
           '<res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN">$base/DT${f.stem}.${f.ext}</res>'
           '</item>');
     }

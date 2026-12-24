@@ -8,6 +8,11 @@ camera's own Wi-Fi. No cable, no Panasonic account, no internet.
 - Photos land in the gallery under **Pictures/Lumix** (videos under
   Movies/Lumix), with the date they were taken.
 - JPEG, RAW (RW2) and, if you want, videos.
+- **Browse and choose photos**: the card as a grid of thumbnails. Tap a
+  photo to look at it full screen (swipe for the next, pinch to zoom),
+  tap its circle to choose it, then download what you chose.
+- Settings > **Save to**: the gallery, or any folder on the phone or on a
+  memory card.
 - A Log page shows every request to the camera and its answer.
 
 ## Using it

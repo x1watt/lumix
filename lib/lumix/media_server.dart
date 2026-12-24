@@ -48,20 +48,24 @@ class LumixMediaServer {
 
   /// Every file on the card, newest last as the camera orders them.
   /// Containers (folders) are walked, three levels deep at most.
-  Future<List<LumixItem>> listAll() async {
+  /// [onPage] gets each page as it arrives, for a list that fills while
+  /// the camera is still answering.
+  Future<List<LumixItem>> listAll({void Function(List<LumixItem> page)? onPage}) async {
     final out = <LumixItem>[];
-    await _walk('0', out, 0);
+    await _walk('0', out, 0, onPage);
     return out;
   }
 
-  Future<void> _walk(String objectId, List<LumixItem> out, int depth) async {
+  Future<void> _walk(
+      String objectId, List<LumixItem> out, int depth, void Function(List<LumixItem>)? onPage) async {
     var start = 0;
     while (true) {
       final page = await browse(objectId, start, pageSize);
       out.addAll(page.items);
+      if (page.items.isNotEmpty) onPage?.call(page.items);
       if (depth < 3) {
         for (final c in page.containers) {
-          await _walk(c, out, depth + 1);
+          await _walk(c, out, depth + 1, onPage);
         }
       }
       start += page.returned;
@@ -177,6 +181,7 @@ class LumixMediaServer {
                 .firstOrNull ??
             (res.toList()..sort((a, b) => b.size.compareTo(a.size))).first;
     final thumb = res.where(isThumb).firstOrNull;
+    final screen = res.where((r) => isScreen(r) && !isThumb(r) && r != full).firstOrNull;
 
     final name = title.isNotEmpty ? title : full.url.pathSegments.last;
     return LumixItem(
@@ -187,6 +192,7 @@ class LumixMediaServer {
       size: full.size,
       mime: full.mime.isNotEmpty ? full.mime : _mimeFor(name),
       thumbnail: thumb?.url,
+      preview: screen?.url,
       taken: dateText == null ? null : DateTime.tryParse(dateText),
     );
   }

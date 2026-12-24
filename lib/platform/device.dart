@@ -55,19 +55,26 @@ class Device {
     await _ch.invokeMethod<void>('leaveCamera');
   }
 
-  /// Keeps a downloaded file with the other photos: the gallery
-  /// (Pictures/Lumix, Movies/Lumix for videos) on Android, ~/Pictures/Lumix
-  /// on a desktop. Returns where it went.
-  static Future<String> keep(File downloaded, LumixItem item) async {
+  /// Android's folder chooser, memory cards included. Returns the folder's
+  /// address and a name for the screen, or null when the person backed out.
+  static Future<({String uri, String label})?> pickFolder() async {
+    if (!isAndroid) return null;
+    final m = await _ch.invokeMapMethod<String, dynamic>('pickFolder');
+    if (m == null) return null;
+    return (uri: m['uri'] as String, label: m['label'] as String);
+  }
+
+  /// Keeps a downloaded file with the other photos: [folder] when one was
+  /// chosen ([pickFolder]), else the gallery (Pictures/Lumix, Movies/Lumix
+  /// for videos) on Android, ~/Pictures/Lumix on a desktop. Returns where
+  /// it went.
+  static Future<String> keep(File downloaded, LumixItem item, {String folder = ''}) async {
     if (isAndroid) {
-      return await _ch.invokeMethod<String>('keep', {
-            'path': downloaded.path,
-            'name': item.title,
-            'mime': item.mime,
-            'video': item.kind == 'video',
-            'taken': item.taken?.millisecondsSinceEpoch,
-          }) ??
-          item.title;
+      try {
+        return await _keepAndroid(downloaded, item, folder);
+      } on PlatformException catch (e) {
+        throw LumixException(e.message ?? 'Could not save ${item.title}.');
+      }
     }
     final home = Platform.environment['HOME'] ?? Directory.current.path;
     final dir = Directory(p.join(home, 'Pictures', 'Lumix'));
@@ -80,6 +87,20 @@ class Device {
     }
     await downloaded.copy(target.path);
     return target.path;
+  }
+
+  static Future<String> _keepAndroid(File downloaded, LumixItem item, String folder) async {
+    {
+      return await _ch.invokeMethod<String>('keep', {
+            'folder': folder,
+            'path': downloaded.path,
+            'name': item.title,
+            'mime': item.mime,
+            'video': item.kind == 'video',
+            'taken': item.taken?.millisecondsSinceEpoch,
+          }) ??
+          item.title;
+    }
   }
 }
 

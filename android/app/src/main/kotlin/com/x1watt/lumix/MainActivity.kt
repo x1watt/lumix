@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -17,7 +18,10 @@ import android.net.wifi.WifiNetworkSpecifier
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.storage.StorageManager
+import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -47,6 +51,9 @@ class MainActivity : FlutterActivity() {
                     "useCurrentWifi" -> result.success(useCurrentWifi())
                     "leaveCamera" -> { leaveCamera(); result.success(null) }
                     "keep" -> keep(call, result)
+                    "pickFolder" -> pickFolder(result)
+                    "folderLabel" -> result.success(
+                        runCatching { folderLabel(Uri.parse(call.argument<String>("folder"))) }.getOrNull())
                     else -> result.notImplemented()
                 }
             }
@@ -198,15 +205,98 @@ class MainActivity : FlutterActivity() {
         callback = null
     }
 
-    /** Copies a downloaded file into the gallery, off the main thread. */
+    // ---- the folder photos go to ----
+
+    private var folderResult: MethodChannel.Result? = null
+    private val folderCode = 8
+
+    /**
+     * Android's own folder chooser (phone storage, memory cards, USB
+     * drives). The app keeps the right to write there across restarts.
+     * Answers {uri, label}, or null when the person backed out.
+     */
+    private fun pickFolder(result: MethodChannel.Result) {
+        if (folderResult != null) return result.error("busy", "the chooser is open", null)
+        folderResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        try {
+            startActivityForResult(intent, folderCode)
+        } catch (e: Exception) {
+            folderResult = null
+            result.error("picker", e.message, null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != folderCode) return
+        val result = folderResult ?: return
+        folderResult = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return result.success(null)
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            result.success(mapOf("uri" to uri.toString(), "label" to folderLabel(uri)))
+        } catch (e: Exception) {
+            result.error("picker", e.message, null)
+        }
+    }
+
+    /** "Memory card/DCIM/Lumix" from a chosen folder's address. */
+    private fun folderLabel(tree: Uri): String {
+        val id = DocumentsContract.getTreeDocumentId(tree) // primary:DCIM/Lumix, 1A2B-3C4D:Photos
+        val volume = id.substringBefore(':')
+        val path = id.substringAfter(':', "")
+        val sm = getSystemService(Context.STORAGE_SERVICE) as StorageManager
+        val name = if (volume == "primary") "Phone storage" else
+            sm.storageVolumes.firstOrNull { it.uuid.equals(volume, ignoreCase = true) }
+                ?.getDescription(this) ?: "Memory card"
+        return if (path.isEmpty()) name else "$name/$path"
+    }
+
+    /** Writes a downloaded file into the chosen folder. */
+    private fun keepInFolder(folder: String, path: String, name: String): String {
+        val tree = Uri.parse(folder)
+        val label = folderLabel(tree)
+        try {
+            val dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            // The type that goes with the name's ending, so Android keeps the
+            // name as it is (it appends an ending when the two disagree).
+            val ext = name.substringAfterLast('.', "").lowercase()
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+            val doc = DocumentsContract.createDocument(contentResolver, dir, mime, name)
+                ?: throw IllegalStateException("no file")
+            val out = contentResolver.openOutputStream(doc) ?: throw IllegalStateException("no file")
+            out.use { o -> File(path).inputStream().use { it.copyTo(o) } }
+            val saved = DocumentsContract.getDocumentId(doc).substringAfterLast('/').substringAfterLast(':')
+            return "$label/$saved"
+        } catch (e: Exception) {
+            throw IllegalStateException(
+                "Could not write to $label. Is the memory card in? Choose the folder again in Settings.", e)
+        }
+    }
+
+    /**
+     * Copies a downloaded file to where photos are kept, off the main
+     * thread: the chosen folder, or the gallery when none was chosen.
+     */
     private fun keep(call: MethodCall, result: MethodChannel.Result) {
         val path = call.argument<String>("path") ?: return result.error("args", "no path", null)
         val name = call.argument<String>("name") ?: File(path).name
         val mime = call.argument<String>("mime") ?: "image/jpeg"
         val video = call.argument<Boolean>("video") ?: false
         val taken = call.argument<Number>("taken")?.toLong()
+        val chosen = call.argument<String>("folder")
         io.execute {
             try {
+                if (!chosen.isNullOrEmpty()) {
+                    val where = keepInFolder(chosen, path, name)
+                    main.post { result.success(where) }
+                    return@execute
+                }
                 val collection = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                                  else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                 val folder = (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/Lumix"

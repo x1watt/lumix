@@ -69,7 +69,14 @@ against the `size` the server announced, then copied into the gallery
 (MediaStore, Pictures/Lumix or Movies/Lumix). The app remembers each file
 by name and size (`imported.json`) and takes it only once.
 
+The app's grid fetches the `DT` thumbnails, two at a time (the camera is
+a small server), and the viewer fetches the `DL` screen copy.
+
 ## 5. What is not known yet
+
+The camera this is written for is a DMC-TZ81 (sold as TZ80 / ZS60
+elsewhere); nothing below has been checked on it yet.
+
 
 Written from Image App behaviour as others documented it, and tested
 against the stand-in camera (`lib/lumix/test_camera.dart`), not yet

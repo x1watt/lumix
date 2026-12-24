@@ -25,12 +25,22 @@ class Settings {
   /// its owner again if it changes.
   String phoneId;
 
+  /// The folder photos go to, chosen with Android's folder chooser (its
+  /// address and its name for the screen). Empty: the gallery.
+  String folderUri;
+  String folderLabel;
+
+  /// Where photos go, in words.
+  String get destination => folderUri.isEmpty ? 'Pictures/Lumix' : folderLabel;
+
   Settings({
     this.ssid = '',
     this.password = '',
     this.address = '',
     this.filter = const ImportFilter(),
     required this.phoneId,
+    this.folderUri = '',
+    this.folderLabel = '',
   });
 
   Map<String, Object> toJson() => {
@@ -39,6 +49,8 @@ class Settings {
         'address': address,
         'filter': filter.toJson(),
         'phoneId': phoneId,
+        'folderUri': folderUri,
+        'folderLabel': folderLabel,
       };
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
@@ -47,6 +59,8 @@ class Settings {
         address: j['address'] as String? ?? '',
         filter: j['filter'] is Map ? ImportFilter.fromJson((j['filter'] as Map).cast()) : const ImportFilter(),
         phoneId: j['phoneId'] as String? ?? newPhoneId(),
+        folderUri: j['folderUri'] as String? ?? '',
+        folderLabel: j['folderLabel'] as String? ?? '',
       );
 
   static String newPhoneId() {

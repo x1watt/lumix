@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumix/lumix/camera.dart';
+import 'package:lumix/lumix/image_loader.dart';
 import 'package:lumix/lumix/importer.dart';
 import 'package:lumix/lumix/media_server.dart';
 import 'package:lumix/lumix/models.dart';
@@ -133,5 +134,44 @@ void main() {
     expect(LumixAddress.parse('').defaultBrowse.toString(), 'http://192.168.54.1:60606/Server0/CDS_control');
     final t = LumixAddress.parse('192.168.178.122:8954');
     expect([t.host, t.commandPort, t.mediaPort], ['192.168.178.122', 8954, 8954]);
+  });
+
+  test('downloads exactly the chosen files, also ones imported before', () async {
+    final kept = <File>[];
+    final ledger = ImportLedger(File(p.join(tmp.path, 'imported.json')));
+    final imp = importer(ledger: ledger, kept: kept);
+    await imp.connect();
+    final seen = <int>[];
+    final all = await LumixMediaServer(imp.camera, pageSize: 4).listAll(onPage: (page) => seen.add(page.length));
+    expect(seen, [4, 4, 1]);
+    final chosen = [all[1], all[8]]; // a JPEG and the video
+    for (var round = 0; round < 2; round++) {
+      final events = await imp.download(chosen).toList();
+      expect(events.last.stage, 'done');
+      expect(events.last.saved.length, 2);
+    }
+    expect(kept.map((f) => p.basename(f.path)), ['P1000001.JPG', 'P1000008.MP4', 'P1000001.JPG', 'P1000008.MP4']);
+    expect(ledger.has(all[1]), isTrue);
+    expect(ledger.has(all[0]), isFalse);
+  });
+
+  test('thumbnails and screen copies: listed, fetched a few at a time, kept', () async {
+    final imp = importer();
+    await imp.connect();
+    final all = await LumixMediaServer(imp.camera).listAll();
+    expect(all.first.thumbnail!.path, '/DT1000000.JPG');
+    expect(all.first.preview!.path, '/DL1000000.JPG');
+    expect(all.first.viewable, all.first.preview);
+    final loader = CameraImageLoader(imp.camera, parallel: 2, maxEntries: 3);
+    final got = await Future.wait(all.take(5).map((i) => loader.get(i.thumbnail!)));
+    expect(got[2], cam.files[2].bytes);
+    // Only the last three stay in memory; a kept one is not asked again.
+    final asked = cam.requests.where((r) => r.startsWith('GET /DT')).length;
+    expect(asked, 5);
+    final keptOnes = all.take(5).where((i) => loader.peek(i.thumbnail!) != null).toList();
+    expect(keptOnes.length, 3);
+    await loader.get(keptOnes.first.thumbnail!);
+    expect(cam.requests.where((r) => r.startsWith('GET /DT')).length, 5);
+    loader.close();
   });
 }

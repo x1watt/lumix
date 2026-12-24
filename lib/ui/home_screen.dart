@@ -3,9 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import '../lumix/camera.dart';
+import '../camera_link.dart';
 import '../lumix/importer.dart';
 import '../platform/device.dart';
+import 'browse_screen.dart';
 import 'log_screen.dart';
 import 'settings_screen.dart';
 import 'wifi_picker.dart';
@@ -50,52 +51,45 @@ class _HomeScreenState extends State<HomeScreen> {
     if (await _pickCamera() && mounted) await _import();
   }
 
+  /// No camera chosen yet (and no test address): the Wi-Fi list first.
+  Future<bool> _haveCamera() async {
+    final s = st.settings;
+    if (!Device.isAndroid || s.ssid.isNotEmpty || s.address.trim().isNotEmpty) return true;
+    return await _pickCamera() && mounted;
+  }
+
   Future<void> _import() async {
-    final s0 = st.settings;
-    // No camera chosen yet (and no test address): the Wi-Fi list first.
-    if (Device.isAndroid && s0.ssid.isEmpty && s0.address.trim().isEmpty) {
-      if (!await _pickCamera() || !mounted) return;
-    }
+    if (!await _haveCamera()) return;
     setState(() {
       _progress = const ImportProgress('connecting');
       _wifiNote = null;
     });
-    final s = st.settings;
     st.addLog('--- import');
-    // The test camera is on the home network: no camera Wi-Fi to join.
-    final testAddress = s.address.trim().isNotEmpty;
-    if (!testAddress) {
-      final ok = s.ssid.isNotEmpty ? await Device.joinCamera(s.ssid, s.password) : await Device.useCurrentWifi();
-      if (!mounted) return;
-      if (!ok) {
-        setState(() {
-          _progress = ImportProgress('failed',
-              message: s.ssid.isNotEmpty
-                  ? 'Could not join "${s.ssid}". Turn on Wi-Fi in the camera (Wi-Fi > New Connection > Remote Shooting & View) and try again.'
-                  : 'This phone is not on a Wi-Fi network. Tap Camera to choose the camera\'s Wi-Fi.');
-        });
-        return;
-      }
-      _wifiNote = s.ssid.isNotEmpty ? 'On ${s.ssid}' : 'On the current Wi-Fi';
+    final CameraLink link;
+    try {
+      link = await CameraLink.open(st);
+    } catch (e) {
+      if (mounted) setState(() => _progress = ImportProgress('failed', message: LumixImporter.plainError(e)));
+      return;
     }
-    final camera = LumixCamera(LumixAddress.parse(s.address), log: st.addLog);
-    final importer = LumixImporter(
-      camera: camera,
-      ledger: st.ledger,
-      save: Device.keep,
-      workDir: st.workDir,
-      phoneId: s.phoneId,
-      phoneName: 'Lumix for Android',
-      filter: s.filter,
-    );
-    setState(() => _importer = importer);
+    if (!mounted) return link.close();
+    final importer = link.importer(st);
+    setState(() {
+      _importer = importer;
+      _wifiNote = link.note.isEmpty ? null : link.note;
+    });
     _sub = importer.run().listen((p) {
       if (mounted) setState(() => _progress = p);
     }, onDone: () async {
-      camera.close();
-      if (!testAddress) await Device.leaveCamera();
+      await link.close();
       if (mounted) setState(() => _importer = null);
     });
+  }
+
+  Future<void> _browse() async {
+    if (!await _haveCamera() || !mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowseScreen(st)));
+    if (mounted) setState(() {});
   }
 
   void _stop() => _importer?.cancel();
@@ -146,8 +140,15 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _busy ? _stop : _import,
           ),
           const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Browse and choose photos'),
+            onPressed: _busy ? null : _browse,
+          ),
+          const SizedBox(height: 8),
           Text(
-            '${st.ledger.length} files imported so far. Photos go to Pictures/Lumix.',
+            '${st.ledger.length} files imported so far. Photos go to ${s.destination}.',
             style: theme.textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),

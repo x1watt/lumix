@@ -114,44 +114,81 @@ class LumixImporter {
 
   void cancel() => _cancel = true;
 
-  /// Runs the import, reporting each step. Ends with `done` or `failed`.
+  /// Asks the camera to accept this phone and to show its card.
+  Future<void> connect() async {
+    await camera.register(phoneId, phoneName);
+    await camera.playMode();
+  }
+
+  /// Runs the import of everything new, reporting each step. Ends with
+  /// `done` or `failed`.
   Stream<ImportProgress> run() async* {
+    _cancel = false;
     final saved = <String>[];
     try {
       yield const ImportProgress('connecting');
-      await camera.register(phoneId, phoneName);
-      await camera.playMode();
+      await connect();
 
       yield const ImportProgress('listing');
       final all = await LumixMediaServer(camera).listAll();
       final todo = all.where((i) => filter.takes(i) && !ledger.has(i)).toList();
       camera.log?.call('${all.length} files on the card, ${todo.length} new to import');
-
-      for (var n = 0; n < todo.length; n++) {
-        if (_cancel) {
-          yield ImportProgress('done', done: n, total: todo.length, message: 'Stopped.', saved: saved);
-          return;
-        }
-        final item = todo[n];
-        final part = File(p.join(workDir.path, '${item.title}.part'));
-        await for (final got in _download(item, part)) {
-          yield ImportProgress('downloading',
-              done: n, total: todo.length, current: item, bytes: got, currentSize: item.size);
-        }
-        final where = await save(part, item);
-        if (await part.exists()) await part.delete();
-        await ledger.add(item);
-        saved.add(where);
+      await for (final e in _copy(todo, saved)) {
+        yield e;
       }
-      yield ImportProgress('done',
-          done: todo.length,
-          total: todo.length,
-          saved: saved,
-          message: todo.isEmpty ? 'Nothing new on the camera.' : null);
     } catch (e) {
       camera.log?.call('failed: $e');
-      yield ImportProgress('failed', message: _plain(e), saved: saved);
+      yield ImportProgress('failed', message: plainError(e), saved: saved);
     }
+  }
+
+  /// Copies exactly [items] (chosen by hand), whether or not they were
+  /// imported before. The camera must be connected ([connect]).
+  Stream<ImportProgress> download(List<LumixItem> items) async* {
+    _cancel = false;
+    final saved = <String>[];
+    try {
+      await for (final e in _copy(items, saved)) {
+        yield e;
+      }
+    } catch (e) {
+      camera.log?.call('failed: $e');
+      yield ImportProgress('failed', message: plainError(e), saved: saved);
+    }
+  }
+
+  Stream<ImportProgress> _copy(List<LumixItem> todo, List<String> saved) async* {
+    for (var n = 0; n < todo.length; n++) {
+      if (_cancel) {
+        yield ImportProgress('done', done: n, total: todo.length, message: 'Stopped.', saved: saved);
+        return;
+      }
+      final item = todo[n];
+      final part = File(p.join(workDir.path, '${item.title}.part'));
+      try {
+        await for (final got in _download(item, part)) {
+          yield ImportProgress('downloading',
+              done: n, total: todo.length, current: item, bytes: got, currentSize: item.size, saved: saved);
+        }
+        final where = await save(part, item);
+        await ledger.add(item);
+        saved.add(where);
+      } on LumixException catch (e) {
+        if (!_cancel) rethrow;
+        camera.log?.call('stopped: ${e.message}');
+      } finally {
+        if (await part.exists()) await part.delete();
+      }
+    }
+    yield ImportProgress('done',
+        done: todo.length,
+        total: todo.length,
+        saved: saved,
+        message: _cancel
+            ? 'Stopped.'
+            : todo.isEmpty
+                ? 'Nothing new on the camera.'
+                : null);
   }
 
   /// Streams one file to [part], reporting the bytes so far. The size is
@@ -188,7 +225,8 @@ class LumixImporter {
     yield got;
   }
 
-  static String _plain(Object e) {
+  /// An error in words for the screen.
+  static String plainError(Object e) {
     if (e is LumixException) return e.message;
     if (e is TimeoutException || e is SocketException) {
       return 'The camera did not answer. Is Wi-Fi on in the camera, and this device on its network?';

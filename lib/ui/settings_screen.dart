@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../lumix/importer.dart';
+import '../platform/device.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState state;
@@ -53,6 +54,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _setFilter(ImportFilter f) {
     setState(() => _filter = f);
     _save();
+  }
+
+  Future<void> _chooseFolder() async {
+    try {
+      final f = await Device.pickFolder();
+      if (f == null) return;
+      s.folderUri = f.uri;
+      s.folderLabel = f.label;
+      await widget.state.save();
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('The folder chooser is not available on this phone.')));
+    }
+  }
+
+  Future<void> _useGallery() async {
+    s.folderUri = '';
+    s.folderLabel = '';
+    await widget.state.save();
+    if (mounted) setState(() {});
   }
 
   Future<void> _forget() async {
@@ -125,6 +148,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: _filter.video,
             onChanged: (v) => _setFilter(ImportFilter(jpeg: _filter.jpeg, raw: _filter.raw, video: v!)),
           ),
+          if (Device.isAndroid) ...[
+            const SizedBox(height: 16),
+            Text('Save to', style: theme.textTheme.titleSmall),
+            RadioGroup<bool>(
+              groupValue: s.folderUri.isNotEmpty,
+              onChanged: (chosen) => chosen == true ? _chooseFolder() : _useGallery(),
+              child: Column(
+                children: [
+                  const RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    value: false,
+                    title: Text('Gallery'),
+                    subtitle: Text('Pictures/Lumix, videos in Movies/Lumix'),
+                  ),
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    value: true,
+                    title: const Text('A folder'),
+                    subtitle: Text(s.folderUri.isEmpty
+                        ? 'Any folder on the phone or on a memory card'
+                        : s.folderLabel),
+                  ),
+                ],
+              ),
+            ),
+            if (s.folderUri.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.folder_open),
+                  label: const Text('Change folder'),
+                  onPressed: _chooseFolder,
+                ),
+              ),
+          ],
           const SizedBox(height: 16),
           Text('Advanced', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),

@@ -24,6 +24,10 @@ class LumixItem {
   /// A small preview, when the server offers one.
   final Uri? thumbnail;
 
+  /// A screen-sized copy (a Lumix calls it `DL…`), for looking at a photo
+  /// without fetching the original.
+  final Uri? preview;
+
   /// When the picture was taken, as the server says it (`dc:date`).
   final DateTime? taken;
 
@@ -35,6 +39,7 @@ class LumixItem {
     required this.size,
     required this.mime,
     this.thumbnail,
+    this.preview,
     this.taken,
   });
 
@@ -43,6 +48,10 @@ class LumixItem {
   String get ledgerKey => '$title|$size';
 
   bool get isRaw => title.toUpperCase().endsWith('.RW2');
+
+  /// What to show full screen: the screen copy, else the original when it
+  /// is a JPEG, else the thumbnail.
+  Uri? get viewable => preview ?? (kind == 'image' && !isRaw ? original : thumbnail);
 
   @override
   String toString() => 'LumixItem($title, $kind, $size B)';
