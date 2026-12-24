@@ -17,6 +17,8 @@ Wi-Fi. No cable, no Panasonic account, no internet.
 - Settings > **Save to**: the gallery, or any folder on the phone or on a
   memory card.
 - A Log page shows every request to the camera and its answer.
+- The app updates itself from the releases here: it looks when it starts,
+  downloads a newer version and offers to install it (Settings > Updates).
 
 ## Using it
 

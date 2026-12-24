@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../lumix/importer.dart';
 import '../platform/device.dart';
+import '../update.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState state;
@@ -23,6 +24,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    Device.appVersion().then((v) {
+      if (mounted) setState(() => _version = v);
+    });
     _ssid = TextEditingController(text: s.ssid);
     _password = TextEditingController(text: s.password);
     _address = TextEditingController(text: s.address);
@@ -96,6 +100,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) setState(() {});
     }
   }
+
+  String _version = '';
 
   Future<void> _setMode(String mode) async {
     setState(() => widget.state.settings.mode = mode);
@@ -216,6 +222,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onPressed: _chooseFolder,
                 ),
               ),
+          ],
+          if (Device.isAndroid) ...[
+            const SizedBox(height: 16),
+            Text('Updates', style: theme.textTheme.titleSmall),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Update automatically'),
+              subtitle: const Text('Looks for a newer version when the app starts and downloads it.'),
+              value: s.autoUpdate,
+              onChanged: (v) async {
+                setState(() => s.autoUpdate = v);
+                await widget.state.save();
+              },
+            ),
+            ValueListenableBuilder<UpdateStatus>(
+              valueListenable: widget.state.updater.status,
+              builder: (_, u, _) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Check for updates'),
+                subtitle: Text(switch (u.stage) {
+                  'checking' => 'Checking',
+                  'downloading' => 'Downloading version ${u.update!.version} (${(u.progress * 100).round()} %)',
+                  'ready' => 'Version ${u.update!.version} is ready. Tap to install.',
+                  'installing' => 'Installing version ${u.update!.version}',
+                  _ => u.message.isNotEmpty ? u.message : 'Version $_version is installed',
+                }),
+                trailing: const Icon(Icons.system_update),
+                onTap: u.stage == 'ready' ? widget.state.updater.install : () => widget.state.updater.check(),
+              ),
+            ),
           ],
           const SizedBox(height: 16),
           Text('Advanced', style: theme.textTheme.titleSmall),

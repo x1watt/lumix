@@ -40,18 +40,22 @@ class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private var callback: ConnectivityManager.NetworkCallback? = null
     private lateinit var direct: Direct
+    private lateinit var updater: Updater
 
     private val cm get() = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         direct = Direct(this)
+        updater = Updater(this, io)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "lumix/direct")
             .setStreamHandler(direct)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lumix/device")
             .setMethodCallHandler { call, result ->
                 if (direct.handle(call, result)) return@setMethodCallHandler
                 when (call.method) {
+                    "appVersion" -> result.success(updater.version)
+                    "installApk" -> updater.install(call.argument<String>("path") ?: "", result)
                     "scanWifi" -> scanWifi(result)
                     "joinCamera" -> joinCamera(call, result)
                     "useCurrentWifi" -> result.success(useCurrentWifi())
@@ -67,6 +71,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         if (::direct.isInitialized) direct.stop()
+        if (::updater.isInitialized) updater.stop()
         leaveCamera()
         super.onDestroy()
     }

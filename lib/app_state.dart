@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'lumix/camera.dart';
 import 'lumix/importer.dart';
+import 'update.dart';
 
 class Settings {
   /// The camera's Wi-Fi name, as its screen shows it (for example
@@ -41,6 +42,11 @@ class Settings {
   String groupName;
   String groupPassword;
 
+  /// Look for a newer version by itself, and when that was last done
+  /// (milliseconds since 1970).
+  bool autoUpdate;
+  int lastUpdateCheck;
+
   /// Where photos go, in words.
   String get destination => folderUri.isEmpty ? 'Pictures/Lumix' : folderLabel;
 
@@ -55,6 +61,8 @@ class Settings {
     this.mode = 'direct',
     this.groupName = 'DIRECT-LX-Lumix',
     String? groupPassword,
+    this.autoUpdate = true,
+    this.lastUpdateCheck = 0,
   }) : groupPassword = groupPassword ?? newGroupPassword();
 
   Map<String, Object> toJson() => {
@@ -68,6 +76,8 @@ class Settings {
         'mode': mode,
         'groupName': groupName,
         'groupPassword': groupPassword,
+        'autoUpdate': autoUpdate,
+        'lastUpdateCheck': lastUpdateCheck,
       };
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
@@ -81,6 +91,8 @@ class Settings {
         mode: j['mode'] as String? ?? 'direct',
         groupName: j['groupName'] as String? ?? 'DIRECT-LX-Lumix',
         groupPassword: j['groupPassword'] as String?,
+        autoUpdate: j['autoUpdate'] as bool? ?? true,
+        lastUpdateCheck: (j['lastUpdateCheck'] as num?)?.toInt() ?? 0,
       );
 
   /// Eight digits: short enough to type on a camera.
@@ -108,6 +120,9 @@ class AppState {
 
   /// The last lines of what was said to the camera, for the Log page.
   final ValueNotifier<List<String>> log = ValueNotifier(const []);
+
+  /// Newer versions of the app.
+  late final Updater updater = Updater(this);
 
   AppState._(this.dir, this.settings, this.ledger);
 

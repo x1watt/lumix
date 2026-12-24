@@ -7,6 +7,7 @@ import '../camera_link.dart';
 import '../lumix/importer.dart';
 import '../platform/device.dart';
 import '../platform/direct.dart';
+import '../update.dart';
 import 'browse_screen.dart';
 import 'direct_screen.dart';
 import 'log_screen.dart';
@@ -37,6 +38,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     Direct.state.addListener(_linkChanged);
+    st.updater.status.addListener(_linkChanged);
+    st.updater.auto();
   }
 
   void _linkChanged() {
@@ -46,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     Direct.state.removeListener(_linkChanged);
+    st.updater.status.removeListener(_linkChanged);
     _sub?.cancel();
     _importer?.cancel();
     super.dispose();
@@ -156,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _UpdateCard(st.updater),
           Card(
             child: ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
@@ -287,6 +292,40 @@ class _HowTo extends StatelessWidget {
               style: style,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown while a newer version downloads and once it is ready to install.
+class _UpdateCard extends StatelessWidget {
+  final Updater updater;
+  const _UpdateCard(this.updater);
+
+  @override
+  Widget build(BuildContext context) {
+    final u = updater.status.value;
+    final v = u.update?.version ?? '';
+    final (String title, Widget? trailing) = switch (u.stage) {
+      'downloading' => ('Downloading version $v (${(u.progress * 100).round()} %)', null),
+      'ready' => ('Version $v is ready', FilledButton(onPressed: updater.install, child: const Text('Install'))),
+      'installing' => ('Installing version $v', null),
+      'failed' when u.update != null => (
+          'Version $v was not installed. ${u.message}',
+          TextButton(onPressed: updater.install, child: const Text('Try again')),
+        ),
+      _ => ('', null),
+    };
+    if (title.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        child: ListTile(
+          leading: const Icon(Icons.system_update),
+          title: Text(title),
+          trailing: trailing,
         ),
       ),
     );

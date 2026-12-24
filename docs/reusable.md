@@ -21,3 +21,5 @@ Code here that another app could take as it is.
 | `Direct` (Kotlin) + `Direct`/`DirectState` (Dart) | Direct.kt + lib/platform/direct.dart | Wi-Fi Direct for Android: own group with a fixed name and password on 2.4 GHz, staying visible, peer list, asking a peer, group state with member addresses, as one `ValueNotifier` |
 | `TestCamera.answerSearch` | lib/lumix/test_camera.dart | SSDP responder for a stand-in device, multicast or one plain port for tests |
 | `DirectScreen` | lib/ui/direct_screen.dart | connect screen: steps for the other device, live status, nearby devices, returns once the device answers |
+| `Updater` (Dart) | lib/update.dart | self-update from GitHub releases: version comparison, newest release with an APK, download with progress and a size check, state as one `ValueNotifier` (change the repo address for another app) |
+| `Updater` (Kotlin) | Updater.kt | install an APK through `PackageInstaller` with a status receiver; no FileProvider; later updates can pass without a question on Android 12+ |

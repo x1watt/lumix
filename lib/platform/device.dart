@@ -16,6 +16,23 @@ class Device {
 
   static bool get isAndroid => Platform.isAndroid;
 
+  /// This app's version, as Android knows it ("0.4.0"); empty elsewhere.
+  static Future<String> appVersion() async {
+    if (!isAndroid) return '';
+    return await _ch.invokeMethod<String>('appVersion') ?? '';
+  }
+
+  /// Hands a downloaded APK to Android's installer. Returns `confirm` when
+  /// Android asks the person, `done` when it went through by itself.
+  /// Throws a [LumixException] with Android's reason when it refuses.
+  static Future<String> installApk(String path) async {
+    try {
+      return await _ch.invokeMethod<String>('installApk', {'path': path}) ?? 'confirm';
+    } on PlatformException catch (e) {
+      throw LumixException(e.message ?? 'The update could not be installed.');
+    }
+  }
+
   /// Nearby Wi-Fi networks, Lumix hotspots first. Throws [WifiScanError]
   /// when Android will not tell (permission refused, location off).
   static Future<List<WifiNetwork>> scanWifi() async {
